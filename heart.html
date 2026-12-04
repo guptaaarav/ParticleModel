@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Human Heart — Anatomical Particle Model</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#030204;color:#fff;font-family:Arial,sans-serif}
+canvas{display:block;position:fixed;inset:0;z-index:1}
+
+/* Navigation Bar positioned at top-left above canvas */
+header{position:fixed;top:20px;left:20px;z-index:10}
+nav{display:flex;gap:10px}
+.nav-btn{
+  display:inline-block;
+  padding:8px 16px;
+  background:rgba(3,2,4,0.65);
+  color:#edc0c4;
+  border:1px solid #a66a75;
+  border-radius:6px;
+  text-decoration:none;
+  font:11px monospace;
+  letter-spacing:2px;
+  text-transform:uppercase;
+  transition:all .2s ease;
+}
+.nav-btn:hover{
+  background:#e95c70;
+  border-color:#e95c70;
+  color:#fff;
+}
+
+#loading{position:fixed;inset:0;display:grid;place-content:center;gap:14px;text-align:center;background:#030204;color:#d77b88;letter-spacing:4px;font-size:11px;z-index:20;transition:opacity .8s}
+#bar{height:2px;width:180px;background:#351019;margin:auto;overflow:hidden}
+#progress{height:100%;width:0;background:#f06b82;transition:width .15s}
+#percent{font-size:10px;color:#a66a75}
+#ui{position:fixed;top:25px;width:100%;text-align:center;pointer-events:none;z-index:5}
+h1{font:normal clamp(19px,4vw,30px) Georgia,serif;letter-spacing:6px;color:#edc0c4}
+#ui p{margin-top:9px;font-size:9px;letter-spacing:3px;color:#a66a75}
+#bottom{position:fixed;bottom:18px;width:100%;text-align:center;color:#a66a75;font-size:9px;letter-spacing:2px;line-height:2;pointer-events:none;z-index:5}
+#status{color:#ed8294;margin-bottom:4px}
+#legend{position:fixed;left:22px;bottom:22px;display:flex;flex-direction:column;gap:7px;font-size:9px;letter-spacing:1.5px;color:#bd8b94;pointer-events:none;z-index:5}
+.key{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px}
+@media(max-width:600px){
+  header{top:12px;left:12px}
+  .nav-btn{padding:6px 10px;font-size:9px}
+  #legend{left:12px;bottom:78px;font-size:8px}
+  #ui{top:52px}
+  #bottom{font-size:8px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <nav>
+    <a href="butterfly.html" class="nav-btn">Butterfly</a>
+    <a href="heart.html" class="nav-btn">Heart</a>
+  </nav>
+</header>
+
+<div id="loading">
+
+  <div>ASSEMBLING CARDIAC ANATOMY</div>
+  <div id="bar"><div id="progress"></div></div>
+  <div id="percent">0%</div>
+</div>
+<div id="ui">
+  
+</div>
+<div id="legend">
+  <div><span class="key" style="background:#e95c70"></span>LEFT VENTRICLE</div>
+  <div><span class="key" style="background:#bd405e"></span>RIGHT VENTRICLE</div>
+  <div><span class="key" style="background:#f08a9a"></span>ATRIA</div>
+  <div><span class="key" style="background:#e8a34d"></span>AORTA</div>
+  <div><span class="key" style="background:#6c9edc"></span>PULMONARY ARTERY / VEINS</div>
+</div>
+<div id="bottom">
+  <div id="status">● CARDIAC PARTICLE MODEL · BEATING</div>
+  <div>MADE BY AARAV GUPTA</div>
+</div>
+
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+<script type="module">
+import * as THREE from "three";
+import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x030204);
+const camera = new THREE.PerspectiveCamera(35, innerWidth/innerHeight, .1, 100);
+camera.position.set(0, .12, 7.2);
+
+const renderer = new THREE.WebGLRenderer({antialias:true, powerPreference:"high-performance"});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera,renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = .055;
+controls.enablePan = false;
+controls.minDistance = 4.1;
+controls.maxDistance = 12;
+controls.autoRotate = true;
+controls.autoRotateSpeed = .28;
+
+scene.add(new THREE.AmbientLight(0xffc3c8,.7));
+const key = new THREE.DirectionalLight(0xffd8d7,2.2);
+key.position.set(3,4,6); scene.add(key);
+const cool = new THREE.PointLight(0x557dbb,22,12);
+cool.position.set(-4,1,-3); scene.add(cool);
+const warm = new THREE.PointLight(0xe83255,24,10);
+warm.position.set(1,-2,3); scene.add(warm);
+
+const heartGroup = new THREE.Group();
+scene.add(heartGroup);
+
+// Every structure is a point cloud. Ellipsoid clouds form the four chambers;
+// curved tube clouds form the great vessels. The colors distinguish anatomy.
+const clouds = [];
+const pointMaterial = new THREE.PointsMaterial({
+  size:.018, vertexColors:true, transparent:true, opacity:.94,
+  depthWrite:false, blending:THREE.AdditiveBlending, sizeAttenuation:true
+});
+
+function addCloud(points, color, size=.018, opacity=.95) {
+  const geo = new THREE.BufferGeometry();
+  const arr = new Float32Array(points.length*3);
+  const col = new Float32Array(points.length*3);
+  const base = new THREE.Color(color);
+  for(let i=0;i<points.length;i++){
+    arr[i*3]=points[i].x; arr[i*3+1]=points[i].y; arr[i*3+2]=points[i].z;
+    const variation = .78 + Math.random()*.42;
+    const c = base.clone().multiplyScalar(variation);
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  geo.setAttribute("position",new THREE.BufferAttribute(arr,3));
+  geo.setAttribute("color",new THREE.BufferAttribute(col,3));
+  const mat = pointMaterial.clone();
+  mat.size=size; mat.opacity=opacity;
+  const obj = new THREE.Points(geo,mat);
+  heartGroup.add(obj);
+  clouds.push(obj);
+  return obj;
+}
+
+function ellipsoidCloud(count, center, radii, color, surfaceBias=.35) {
+  const pts=[];
+  for(let i=0;i<count;i++){
+    // Uniform random direction with a blend of surface and interior samples.
+    const z=Math.random()*2-1, a=Math.random()*Math.PI*2;
+    const q=Math.sqrt(1-z*z);
+    const dir=new THREE.Vector3(q*Math.cos(a),z,q*Math.sin(a));
+    const r=surfaceBias + (1-surfaceBias)*Math.cbrt(Math.random());
+    pts.push(new THREE.Vector3(
+      center[0]+dir.x*r*radii[0],
+      center[1]+dir.y*r*radii[1],
+      center[2]+dir.z*r*radii[2]
+    ));
+  }
+  return addCloud(pts,color);
+}
+
+// Tube follows a smooth 3D path; points fill a circular cross-section.
+function tubeCloud(count, controlPoints, radius, color, taper=0) {
+  const curve = new THREE.CatmullRomCurve3(controlPoints.map(p=>new THREE.Vector3(...p)));
+  const frames = curve.computeFrenetFrames(180,false);
+  const pts=[];
+  for(let i=0;i<count;i++){
+    const t=Math.random();
+    const point=curve.getPointAt(t);
+    const frameIndex=Math.min(179,Math.floor(t*179));
+    const normal=frames.normals[frameIndex], binormal=frames.binormals[frameIndex];
+    const angle=Math.random()*Math.PI*2;
+    const r=radius*(1-taper*t)*Math.sqrt(Math.random());
+    point.addScaledVector(normal,Math.cos(angle)*r);
+    point.addScaledVector(binormal,Math.sin(angle)*r);
+    pts.push(point);
+  }
+  return addCloud(pts,color,.017,.96);
+}
+
+// --- Four chambers ---
+// Anatomical orientation: the heart's right side appears on the viewer's left
+// in an anterior-facing view. The left ventricle is larger and more conical.
+ellipsoidCloud(5200,[-.48,-.55,.02],[.66,.94,.48],0xbd405e,.52); // right ventricle
+ellipsoidCloud(6200,[.39,-.58,.00],[.72,1.02,.53],0xe95c70,.55); // left ventricle
+ellipsoidCloud(2100,[-.48,.55,.00],[.49,.48,.40],0xf08a9a,.46); // right atrium
+ellipsoidCloud(2300,[.42,.57,.02],[.51,.47,.42],0xd95b7b,.46); // left atrium
+
+// A subtle interventricular groove/septal line, represented by a narrow ribbon of points.
+{
+  const pts=[];
+  for(let i=0;i<700;i++){
+    const t=Math.random();
+    const y=.18-1.28*t;
+    const x=-.03 + .10*Math.sin(t*Math.PI);
+    const z=.49*Math.sqrt(Math.max(.05,1-Math.pow((y+.5)/1.25,2)))+.015;
+    pts.push(new THREE.Vector3(x+(Math.random()-.5)*.035,y,z+(Math.random()-.5)*.035));
+  }
+  addCloud(pts,0xff9aa6,.014,.8);
+}
+
+// --- Great vessels ---
+// Aorta: rises from the left ventricle, arches, then descends.
+tubeCloud(2600,[
+  [.38,.70,.02],[.48,1.05,.00],[.55,1.43,.00],
+  [.48,1.76,.00],[.18,1.95,.00],[-.18,1.92,.00],[-.40,1.72,.00]
+],.17,0xe8a34d,.22);
+
+// Aortic arch branches (brachiocephalic, left common carotid, left subclavian).
+tubeCloud(420,[[.34,1.72,0],[.38,2.02,0],[.40,2.30,0]],.075,0xe8a34d,.18);
+tubeCloud(360,[[.08,1.85,0],[.08,2.10,0],[.06,2.34,0]],.064,0xe8a34d,.15);
+tubeCloud(360,[[-.19,1.83,0],[-.27,2.08,0],[-.34,2.28,0]],.064,0xe8a34d,.15);
+
+// Superior and inferior vena cava enter the right atrium.
+tubeCloud(1700,[[-.68,2.10,-.03],[-.68,1.60,-.02],[-.62,1.10,-.02],[-.55,.82,-.02]],.19,0x6597d2,.22);
+tubeCloud(1450,[[-.63,-2.05,-.02],[-.62,-1.58,-.02],[-.58,-1.10,-.02],[-.53,-.82,-.02]],.18,0x6597d2,.18);
+
+// Pulmonary trunk rises anteriorly, then splits toward both lungs.
+tubeCloud(1900,[[.00,-.05,.38],[-.04,.38,.48],[-.12,.83,.48],[-.35,1.13,.38],[-.72,1.23,.24]],.18,0x659edb,.24);
+tubeCloud(1000,[[-.45,1.12,.25],[-.90,1.30,.20],[-1.30,1.30,.10],[-1.62,1.15,.02]],.125,0x659edb,.20);
+tubeCloud(1000,[[-.35,1.13,.24],[.05,1.34,.18],[.48,1.32,.08],[.85,1.14,.00]],.125,0x659edb,.20);
+
+// Pulmonary veins return to the left atrium from both sides.
+tubeCloud(700,[[-1.58,.58,-.05],[-1.12,.62,-.02],[-.65,.63,.00]],.095,0x8baddb,.18);
+tubeCloud(700,[[-1.58,.30,-.05],[-1.12,.36,-.02],[-.65,.42,.00]],.085,0x8baddb,.18);
+tubeCloud(700,[[1.55,.58,-.05],[1.10,.62,-.02],[.72,.62,.00]],.095,0x8baddb,.18);
+tubeCloud(700,[[1.55,.30,-.05],[1.10,.36,-.02],[.72,.42,.00]],.085,0x8baddb,.18);
+
+// Small coronary vessels on the front surface.
+tubeCloud(700,[[-.10,.18,.50],[-.02,-.18,.57],[.08,-.48,.56],[.25,-.78,.48],[.43,-1.05,.35]],.035,0xf18a9a,.35);
+tubeCloud(480,[[.00,-.18,.57],[-.28,-.35,.54],[-.48,-.60,.45],[-.62,-.82,.34]],.028,0xf18a9a,.35);
+tubeCloud(380,[[.08,-.48,.56],[.34,-.38,.52],[.55,-.24,.42]],.025,0xf18a9a,.35);
+
+// A faint dust field around the anatomy.
+const dustN=1200, dustPos=new Float32Array(dustN*3);
+for(let i=0;i<dustN;i++){
+  const r=2.4+Math.random()*2.5, a=Math.random()*Math.PI*2, b=Math.acos(2*Math.random()-1);
+  dustPos[i*3]=r*Math.sin(b)*Math.cos(a);
+  dustPos[i*3+1]=r*Math.cos(b);
+  dustPos[i*3+2]=r*Math.sin(b)*Math.sin(a);
+}
+const dustGeo=new THREE.BufferGeometry();
+dustGeo.setAttribute("position",new THREE.BufferAttribute(dustPos,3));
+const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xb85b76,size:.009,transparent:true,opacity:.38,depthWrite:false}));
+scene.add(dust);
+
+// Rotate slightly to present an anterior-oblique view.
+heartGroup.rotation.y = -.12;
+heartGroup.rotation.x = .04;
+
+let paused=false, elapsed=0;
+const clock=new THREE.Clock();
+const status=document.getElementById("status");
+window.addEventListener("keydown",e=>{
+  if(e.code==="Space"){
+    e.preventDefault(); paused=!paused;
+    controls.autoRotate=!paused;
+    status.textContent=paused?"● PARTICLE HEART · PAUSED":"● CARDIAC PARTICLE MODEL · BEATING";
+  }
+});
+
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.05);
+  if(!paused){
+    elapsed+=dt;
+    // Gentle cardiac cycle pulse. Chambers and vessel cloud move together.
+    const phase=(elapsed*1.35)%(Math.PI*2);
+    const beat=Math.pow(Math.max(0,Math.sin(phase)),10);
+    const relax=Math.sin(phase+.65)*.008;
+    const s=1 + beat*.027 + relax;
+    heartGroup.scale.set(s,s,s);
+    dust.rotation.y+=dt*.012;
+    dust.rotation.x+=dt*.004;
+  }
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+
+// Loading progress is a visual intro while the procedural clouds initialize.
+let p=0;
+const loading=document.getElementById("loading");
+const timer=setInterval(()=>{
+  p=Math.min(100,p+8+Math.random()*14);
+  document.getElementById("progress").style.width=p+"%";
+  document.getElementById("percent").textContent=Math.round(p)+"%";
+  if(p>=100){clearInterval(timer);setTimeout(()=>{loading.style.opacity=0;setTimeout(()=>loading.remove(),850)},200);}
+},55);
+
+window.addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+});
+</script>
+</body>
+</html>
